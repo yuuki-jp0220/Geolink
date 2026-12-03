@@ -81,7 +81,7 @@ function showAuth(){ $("dashboard").classList.add("hidden");$("setup").classList
 async function auth(action){
  if(!configured){say("authMessage","まだ接続設定がありません。READMEのSupabase設定を先に行ってください。");return}
  const username=$("username").value.trim(),password=$("password").value;
- if(!/^[a-zA-Z0-9_ぁ-んァ-ヶ一-龠]{3,24}$/.test(username)){say("authMessage","ユーザー名は3〜24文字で入力してください。");return}
+ if(!/^[a-zA-Z0-9_]{3,24}$/.test(username)){say("authMessage","ユーザー名は半角英数字と _ の3〜24文字で入力してください。");return}
  if(password.length<8){say("authMessage","パスワードは8文字以上にしてください。");return}
  say("authMessage","処理中…");
  try{
@@ -102,7 +102,7 @@ async function heartbeat(){
  catch(_){return false}
  localStorage.setItem("geolink_last_active",String(Date.now()));return true;
 }
-async function logout(){stopSharing(false);if(sb)await sb.auth.signOut();session=null;currentGroup=null;localStorage.removeItem("geolink_last_active");showAuth();}
+async function logout(){await stopSharing(true);if(sb)await sb.auth.signOut();session=null;currentGroup=null;localStorage.removeItem("geolink_last_active");showAuth();}
 $("logout").onclick=logout;
 async function loadGroups(){
  if(!session)return;
@@ -116,10 +116,15 @@ async function initMap(){
  setTimeout(()=>map.invalidateSize(),150);await loadLocations();
 }
 async function loadMembers(){
- const {data,error}=await sb.from("memberships").select("user_id,role,profiles(username)").eq("group_id",currentGroup.id).eq("status","approved");
+ const {data,error}=await sb.from("memberships").select("user_id,role,status,profiles(username)").eq("group_id",currentGroup.id);
  if(error)return;
  $("members").innerHTML="";
- (data||[]).forEach(m=>{const div=document.createElement("div");div.className="member";const name=document.createElement("span");name.textContent=m.profiles?.username||"メンバー";const role=document.createElement("span");role.textContent=m.role==="admin"?"管理者":"メンバー";div.append(name,role);$("members").append(div)});
+ (data||[]).filter(m=>m.status==="approved").forEach(m=>{const div=document.createElement("div");div.className="member";const name=document.createElement("span");name.textContent=m.profiles?.username||"メンバー";const role=document.createElement("span");role.textContent=m.role==="admin"?"管理者":"メンバー";div.append(name,role);$("members").append(div)});
+ const pending=(data||[]).filter(m=>m.status==="pending");
+ if(pending.length){
+  const heading=document.createElement("h2");heading.textContent="参加承認待ち";heading.style.marginTop="14px";$("members").append(heading);
+  pending.forEach(m=>{const div=document.createElement("div");div.className="member";const name=document.createElement("span");name.textContent=m.profiles?.username||"参加希望者";const actions=document.createElement("span");const approve=document.createElement("button");approve.textContent="承認";approve.style.width="auto";approve.style.padding="7px 10px";approve.onclick=async()=>{const {error}=await sb.from("memberships").update({status:"approved"}).eq("group_id",currentGroup.id).eq("user_id",m.user_id);if(error)alert("承認できません："+error.message);else await loadMembers()};const reject=document.createElement("button");reject.textContent="却下";reject.className="danger";reject.style.width="auto";reject.style.padding="7px 10px";reject.onclick=async()=>{const {error}=await sb.from("memberships").update({status:"removed"}).eq("group_id",currentGroup.id).eq("user_id",m.user_id);if(error)alert("処理できません："+error.message);else await loadMembers()};actions.append(approve,reject);div.append(name,actions);$("members").append(div)});
+ }
 }
 async function loadLocations(){
  if(!currentGroup||!map)return;
@@ -153,8 +158,7 @@ $("createGroup").onclick=async()=>{
  if(!session)return;const name=prompt("グループ名を入力してください");if(!name?.trim())return;
  const {data,error}=await sb.from("groups").insert({name:name.trim(),created_by:session.user.id}).select().single();
  if(error){alert("作成できません："+error.message);return}
- const {error:e}=await sb.from("memberships").insert({group_id:data.id,user_id:session.user.id,role:"admin",status:"approved"});
- if(e){alert("メンバー登録に失敗："+e.message);return}await loadGroups();
+ await loadGroups();
 };
 $("joinGroup").onclick=async()=>{
  const code=prompt("招待コードを入力してください");if(!code?.trim())return;
