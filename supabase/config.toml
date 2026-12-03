@@ -1,0 +1,5 @@
+[functions.username-auth]
+verify_jwt = false
+
+[functions.session-heartbeat]
+verify_jwt = false
