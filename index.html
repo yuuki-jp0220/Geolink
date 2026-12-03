@@ -89,7 +89,7 @@ async function auth(action){
   const data=await res.json();if(!res.ok)throw new Error(data.error||"認証に失敗しました");
   const {error}=await sb.auth.setSession({access_token:data.access_token,refresh_token:data.refresh_token});if(error)throw error;
   session=(await sb.auth.getSession()).data.session;localStorage.setItem("geolink_last_active",String(Date.now()));showDashboard(session.user);say("authMessage","");
-  await loadGroups();
+  await loadGroups();await redeemLinkInvite();
  }catch(e){say("authMessage",e.message||"接続できませんでした");}
 }
 $("login").onclick=()=>auth("login");$("signup").onclick=()=>auth("signup");
@@ -104,6 +104,14 @@ async function heartbeat(){
 }
 async function logout(){await stopSharing(true);if(sb)await sb.auth.signOut();session=null;currentGroup=null;localStorage.removeItem("geolink_last_active");showAuth();}
 $("logout").onclick=logout;
+async function redeemLinkInvite(){
+ const token=new URLSearchParams(location.search).get("invite");
+ if(!token||!session)return;
+ history.replaceState(null,"",location.pathname);
+ const {error}=await sb.rpc("redeem_invite",{invite_token:token});
+ if(error){alert("招待リンクを利用できません："+error.message);return}
+ alert("参加申請を送信しました。グループ管理者の承認を待ってください。");
+}
 async function loadGroups(){
  if(!session)return;
  const {data,error}=await sb.from("memberships").select("group_id,role,status,groups(id,name)").eq("user_id",session.user.id).eq("status","approved");
@@ -174,7 +182,7 @@ $("invite").onclick=async()=>{
 (async()=>{
  if(!configured)return;
  const {data}=await sb.auth.getSession();session=data.session;
- if(session){const ok=await heartbeat();if(ok){showDashboard(session.user);await loadGroups()}else showAuth()}
+ if(session){const ok=await heartbeat();if(ok){showDashboard(session.user);await loadGroups();await redeemLinkInvite()}else showAuth()}
 })();
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&session)heartbeat()});
 </script>
