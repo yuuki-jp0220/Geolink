@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#071b16">
+<title>GeoLink - グループ位置共有</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:dark;--bg:#071b16;--panel:#102a22;--panel2:#16382c;--line:#285642;--green:#65e6a0;--muted:#a5c5b4;--red:#ff817e}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#071b16,#0b241c 55%,#071610);color:#effff5;font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;min-height:100vh}
+header{padding:calc(14px + env(safe-area-inset-top)) 18px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;background:#071b16eF;position:sticky;top:0;z-index:500}
+.brand{font-weight:800;letter-spacing:.08em;font-size:19px}.brand span{color:var(--green)}.status{font-size:11px;color:var(--muted)}
+main{max-width:760px;margin:auto;padding:16px 14px calc(90px + env(safe-area-inset-bottom))}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;margin:0 0 14px;box-shadow:0 8px 30px #0002}
+h1{font-size:21px;margin:0 0 6px}h2{font-size:15px;margin:0 0 12px;color:var(--green)}p{color:var(--muted);font-size:13px;line-height:1.65;margin:7px 0}
+input,button{font:inherit}input{width:100%;background:#061710;border:1px solid var(--line);color:#fff;padding:13px 12px;border-radius:11px;margin:5px 0 10px;outline:none}input:focus{border-color:var(--green)}
+button{border:0;border-radius:12px;padding:13px 15px;font-weight:700;cursor:pointer;background:var(--green);color:#062015;width:100%;margin:5px 0}
+button.secondary{background:var(--panel2);color:#eafff2;border:1px solid var(--line)}button.danger{background:#4b2524;color:#ffd8d6;border:1px solid #854441}
+button:disabled{opacity:.45;cursor:not-allowed}.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+#map{height:340px;border-radius:14px;border:1px solid var(--line);background:#0b211a;z-index:1}
+.hidden{display:none!important}.small{font-size:11px}.notice{border-left:3px solid var(--green);padding:9px 11px;background:#0b211a;border-radius:7px;font-size:12px;color:var(--muted);line-height:1.6}
+.member{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #254536;font-size:13px}.member:last-child{border:0}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#65e6a0;margin-right:7px}.dot.off{background:#708078}
+footer{position:fixed;bottom:0;left:0;right:0;background:#071b16ed;border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));z-index:500;text-align:center;color:var(--muted);font-size:11px}
+.leaflet-container{font:inherit}.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#102a22;color:#effff5}
+</style>
+</head>
+<body>
+<header><div class="brand">GEO<span>LINK</span></div><div class="status" id="connection">未接続</div></header>
+<main>
+<section class="panel" id="setup">
+<h1>グループで、つながる。</h1>
+<p>招待されたメンバー同士で、許可したときだけ現在地を共有できます。</p>
+<div class="notice">位置共有は初期状態でオフです。共有を開始する操作をするまで、あなたの位置は送信されません。</div>
+<h2 style="margin-top:18px">アカウント</h2>
+<input id="username" autocomplete="username" maxlength="24" placeholder="ユーザー名（3〜24文字）">
+<input id="password" type="password" autocomplete="current-password" placeholder="パスワード（8文字以上）">
+<div class="row"><button id="login">ログイン</button><button class="secondary" id="signup">新規登録</button></div>
+<p id="authMessage" aria-live="polite"></p>
+</section>
+
+<section class="panel hidden" id="dashboard">
+<h1 id="welcome">GeoLink</h1>
+<p id="groupInfo">グループを選択してください。</p>
+<div class="row"><button id="createGroup">グループ作成</button><button class="secondary" id="joinGroup">招待コードで参加</button></div>
+<div id="groupActions" class="hidden">
+<div class="notice">地図に表示されるのは、同じグループで位置共有をオンにしているメンバーの最新位置だけです。</div>
+<div style="height:12px"></div><div id="map"></div>
+<div class="row" style="margin-top:10px"><button id="startShare">位置共有を開始</button><button class="danger" id="stopShare">共有を停止</button></div>
+<p id="shareStatus" aria-live="polite">位置共有：停止中</p>
+<h2 style="margin-top:18px">メンバー</h2><div id="members"><p>メンバー情報を読み込みます。</p></div>
+<button class="secondary" id="invite">招待リンクを作成</button>
+<button class="secondary" id="refresh">表示を更新</button>
+</div>
+<button class="secondary" id="logout">ログアウト</button>
+</section>
+<section class="panel">
+<h2>プライバシーについて</h2>
+<p>・位置情報は「位置共有を開始」を押した場合のみ送信します。</p>
+<p>・共有を停止すると、サーバー上の最新位置を削除します。</p>
+<p>・位置履歴は保存しません。ブラウザーを閉じると共有も止まります。</p>
+<p>・位置情報の利用には端末側の許可が必要です。正確な位置は信頼できるグループ内だけで共有してください。</p>
+</section>
+</main>
+<footer>GeoLink · 招待制・本人操作による位置共有</footer>
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* Supabase Dashboard → Project Settings → API の公開URLとanon keyを設定してください。
+   Service Role Keyは絶対にここへ貼らないでください。 */
+const SUPABASE_URL = "YOUR_SUPABASE_URL";
+const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("YOUR_") && !SUPABASE_ANON_KEY.includes("YOUR_");
+const $ = id => document.getElementById(id);
+let sb=null, session=null, map=null, ownMarker=null, watchId=null, currentGroup=null, channel=null;
+const say=(id,msg)=>$(id).textContent=msg;
+if(configured && window.supabase){sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);$("connection").textContent="接続設定済み";}
+else $("connection").textContent="初期設定が必要";
+function showDashboard(user){$("setup").classList.add("hidden");$("dashboard").classList.remove("hidden");say("welcome","こんにちは、"+(user?.user_metadata?.username||"メンバー")+" さん");}
+function showAuth(){ $("dashboard").classList.add("hidden");$("setup").classList.remove("hidden"); }
+async function auth(action){
+ if(!configured){say("authMessage","まだ接続設定がありません。READMEのSupabase設定を先に行ってください。");return}
+ const username=$("username").value.trim(),password=$("password").value;
+ if(!/^[a-zA-Z0-9_ぁ-んァ-ヶ一-龠]{3,24}$/.test(username)){say("authMessage","ユーザー名は3〜24文字で入力してください。");return}
+ if(password.length<8){say("authMessage","パスワードは8文字以上にしてください。");return}
+ say("authMessage","処理中…");
+ try{
+  const res=await fetch(SUPABASE_URL+"/functions/v1/username-auth",{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY},body:JSON.stringify({action,username,password})});
+  const data=await res.json();if(!res.ok)throw new Error(data.error||"認証に失敗しました");
+  const {error}=await sb.auth.setSession({access_token:data.access_token,refresh_token:data.refresh_token});if(error)throw error;
+  session=(await sb.auth.getSession()).data.session;localStorage.setItem("geolink_last_active",String(Date.now()));showDashboard(session.user);say("authMessage","");
+  await loadGroups();
+ }catch(e){say("authMessage",e.message||"接続できませんでした");}
+}
+$("login").onclick=()=>auth("login");$("signup").onclick=()=>auth("signup");
+async function heartbeat(){
+ if(!session)return false;
+ const last=Number(localStorage.getItem("geolink_last_active")||0);
+ if(last && Date.now()-last>15*24*60*60*1000){await logout();say("authMessage","15日間利用がなかったため、再ログインしてください。");return false}
+ const {data:{session:s}}=await sb.auth.getSession();if(!s){await logout();return false}
+ try{const r=await fetch(SUPABASE_URL+"/functions/v1/session-heartbeat",{method:"POST",headers:{Authorization:"Bearer "+s.access_token,apikey:SUPABASE_ANON_KEY}});if(!r.ok){await logout();say("authMessage","セッションの有効期限が切れました。再ログインしてください。");return false}}
+ catch(_){return false}
+ localStorage.setItem("geolink_last_active",String(Date.now()));return true;
+}
+async function logout(){stopSharing(false);if(sb)await sb.auth.signOut();session=null;currentGroup=null;localStorage.removeItem("geolink_last_active");showAuth();}
+$("logout").onclick=logout;
+async function loadGroups(){
+ if(!session)return;
+ const {data,error}=await sb.from("memberships").select("group_id,role,status,groups(id,name)").eq("user_id",session.user.id).eq("status","approved");
+ if(error){say("groupInfo","グループ情報を取得できません。");return}
+ if(data?.length){currentGroup=data[0].groups;say("groupInfo","参加中："+currentGroup.name);$("groupActions").classList.remove("hidden");await initMap();await loadMembers();subscribeLocations();}
+ else{currentGroup=null;say("groupInfo","まだグループに参加していません。グループを作成するか、招待コードで参加してください。");$("groupActions").classList.add("hidden")}
+}
+async function initMap(){
+ if(!map){map=L.map("map").setView([36.0,140.0],10);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map)}
+ setTimeout(()=>map.invalidateSize(),150);await loadLocations();
+}
+async function loadMembers(){
+ const {data,error}=await sb.from("memberships").select("user_id,role,profiles(username)").eq("group_id",currentGroup.id).eq("status","approved");
+ if(error)return;
+ $("members").innerHTML="";
+ (data||[]).forEach(m=>{const div=document.createElement("div");div.className="member";const name=document.createElement("span");name.textContent=m.profiles?.username||"メンバー";const role=document.createElement("span");role.textContent=m.role==="admin"?"管理者":"メンバー";div.append(name,role);$("members").append(div)});
+}
+async function loadLocations(){
+ if(!currentGroup||!map)return;
+ const {data,error}=await sb.from("latest_locations").select("user_id,latitude,longitude,updated_at,profiles(username)").eq("group_id",currentGroup.id);
+ if(error)return;
+ if(ownMarker){map.removeLayer(ownMarker);ownMarker=null}
+ data?.forEach(p=>{const marker=L.circleMarker([p.latitude,p.longitude],{radius:8,color:"#65e6a0",fillColor:"#65e6a0",fillOpacity:.8}).addTo(map);marker.bindPopup((p.profiles?.username||"メンバー")+"<br>更新："+new Date(p.updated_at).toLocaleTimeString("ja-JP"));if(p.user_id===session.user.id)ownMarker=marker});
+}
+function subscribeLocations(){
+ if(channel)sb.removeChannel(channel);
+ channel=sb.channel("geo-"+currentGroup.id).on("postgres_changes",{event:"*",schema:"public",table:"latest_locations",filter:"group_id=eq."+currentGroup.id},loadLocations).subscribe();
+}
+async function startSharing(){
+ if(!currentGroup||!navigator.geolocation){say("shareStatus","この端末では位置情報を利用できません。");return}
+ if(!(await heartbeat()))return;
+ say("shareStatus","位置情報の許可を待っています…");
+ watchId=navigator.geolocation.watchPosition(async pos=>{
+  const payload={group_id:currentGroup.id,user_id:session.user.id,latitude:pos.coords.latitude,longitude:pos.coords.longitude,updated_at:new Date().toISOString()};
+  const {error}=await sb.from("latest_locations").upsert(payload,{onConflict:"group_id,user_id"});
+  if(error)say("shareStatus","送信できません："+error.message);else say("shareStatus","位置共有：オン（精度 約"+Math.round(pos.coords.accuracy)+"m）");
+  if(map){map.setView([payload.latitude,payload.longitude],15);await loadLocations()}
+ },err=>say("shareStatus","位置情報を取得できません："+err.message),{enableHighAccuracy:true,maximumAge:5000,timeout:15000});
+}
+async function stopSharing(update=true){
+ if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}
+ if(update&&session&&currentGroup){await sb.from("latest_locations").delete().eq("group_id",currentGroup.id).eq("user_id",session.user.id);say("shareStatus","位置共有：停止中（位置データを削除しました）");await loadLocations()}
+ else if(update)say("shareStatus","位置共有：停止中");
+}
+$("startShare").onclick=startSharing;$("stopShare").onclick=()=>stopSharing(true);$("refresh").onclick=async()=>{await loadGroups()};
+$("createGroup").onclick=async()=>{
+ if(!session)return;const name=prompt("グループ名を入力してください");if(!name?.trim())return;
+ const {data,error}=await sb.from("groups").insert({name:name.trim(),created_by:session.user.id}).select().single();
+ if(error){alert("作成できません："+error.message);return}
+ const {error:e}=await sb.from("memberships").insert({group_id:data.id,user_id:session.user.id,role:"admin",status:"approved"});
+ if(e){alert("メンバー登録に失敗："+e.message);return}await loadGroups();
+};
+$("joinGroup").onclick=async()=>{
+ const code=prompt("招待コードを入力してください");if(!code?.trim())return;
+ const {data,error}=await sb.rpc("redeem_invite",{invite_token:code.trim()});
+ if(error){alert("参加できません："+error.message);return}alert("参加申請を送信しました。管理者の承認を待ってください。");await loadGroups();
+};
+$("invite").onclick=async()=>{
+ if(!currentGroup)return;const {data,error}=await sb.rpc("create_invite",{target_group:currentGroup.id});
+ if(error){alert("招待を作成できません："+error.message);return}
+ const url=location.origin+location.pathname+"?invite="+encodeURIComponent(data);
+ try{await navigator.clipboard.writeText(url);alert("招待リンクをコピーしました。参加パスワードは別の方法で本人に伝えてください。")}catch(_){prompt("招待リンク",url)}
+};
+(async()=>{
+ if(!configured)return;
+ const {data}=await sb.auth.getSession();session=data.session;
+ if(session){const ok=await heartbeat();if(ok){showDashboard(session.user);await loadGroups()}else showAuth()}
+})();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&session)heartbeat()});
+</script>
+</body></html>
