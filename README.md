@@ -18,10 +18,11 @@
 
 1. Supabaseで新しいプロジェクトを作成する
 2. SQL Editorで `supabase/schema.sql` を実行する
-3. Edge Functionsをデプロイする
+3. Supabase CLIを使える環境で、このリポジトリを取得し、プロジェクトにリンクする
 4. Edge FunctionのSecretsに `SUPABASE_URL`、`SUPABASE_ANON_KEY`、`SUPABASE_SERVICE_ROLE_KEY` を設定する
-5. `index.html` の `SUPABASE_URL` と `SUPABASE_ANON_KEY` に公開用設定値を入力する
-6. GitHub Pagesを有効にする（Settings → Pages → Deploy from a branch → main / root）
+5. `supabase functions deploy username-auth --no-verify-jwt` と `supabase functions deploy session-heartbeat --no-verify-jwt` を実行する
+6. `index.html` の `SUPABASE_URL` と `SUPABASE_ANON_KEY` に公開用設定値を入力する
+7. GitHub Pagesを有効にする（Settings → Pages → Deploy from a branch → main / root）
 
 **注意:** Service Role Key、パスワード、招待トークンの平文をGitHubへ登録しないでください。公開リポジトリのコードは誰でも閲覧できます。
 
@@ -38,3 +39,11 @@
 ## 制限
 
 GPS精度や更新間隔は端末・ブラウザー・通信状況に左右されます。HTTPSが必要です。GitHub Pages単体では認証・データ保存・リアルタイム通信は提供されません。
+
+## 認証仕様
+
+ユーザー名は半角英数字とアンダースコアの3〜24文字、パスワードは8〜128文字です。メールアドレスは画面で入力しません。Supabase Auth内部では専用のダミードメインを利用します。パスワードはサーバー側のSupabase Authで管理し、このリポジトリには保存しません。
+
+## 重要な未完了作業
+
+この初期版はまだSupabaseに接続されていません。Supabaseプロジェクトの設定、Edge Functionのデプロイ、GitHub Pagesの有効化、実機での動作確認が必要です。また、公開前に認証エンドポイントのレート制限を追加し、招待・承認・共有停止を複数アカウントでテストしてください。
