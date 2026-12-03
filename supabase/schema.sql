@@ -125,7 +125,7 @@ drop policy if exists invite_admin_read on public.invites;
 create policy invite_admin_read on public.invites for select to authenticated using(public.is_group_admin(group_id));
 drop policy if exists locations_read_active_members on public.latest_locations;
 create policy locations_read_active_members on public.latest_locations for select to authenticated
-using(public.is_active_member(group_id));
+using(public.is_active_member(group_id) and updated_at > now()-interval '2 minutes');
 drop policy if exists locations_insert_self on public.latest_locations;
 create policy locations_insert_self on public.latest_locations for insert to authenticated
 with check(user_id=auth.uid() and public.is_active_member(group_id));
