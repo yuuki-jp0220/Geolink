@@ -72,7 +72,7 @@ const SUPABASE_URL = "YOUR_SUPABASE_URL";
 const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
 const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("YOUR_") && !SUPABASE_ANON_KEY.includes("YOUR_");
 const $ = id => document.getElementById(id);
-let sb=null, session=null, map=null, ownMarker=null, watchId=null, currentGroup=null, channel=null;
+let sb=null, session=null, map=null, ownMarker=null, locationMarkers=[], watchId=null, currentGroup=null, channel=null;
 const say=(id,msg)=>$(id).textContent=msg;
 if(configured && window.supabase){sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);$("connection").textContent="接続設定済み";}
 else $("connection").textContent="初期設定が必要";
@@ -138,12 +138,13 @@ async function loadLocations(){
  if(!currentGroup||!map)return;
  const {data,error}=await sb.from("latest_locations").select("user_id,latitude,longitude,updated_at,profiles(username)").eq("group_id",currentGroup.id);
  if(error)return;
- if(ownMarker){map.removeLayer(ownMarker);ownMarker=null}
- data?.forEach(p=>{const marker=L.circleMarker([p.latitude,p.longitude],{radius:8,color:"#65e6a0",fillColor:"#65e6a0",fillOpacity:.8}).addTo(map);marker.bindPopup((p.profiles?.username||"メンバー")+"<br>更新："+new Date(p.updated_at).toLocaleTimeString("ja-JP"));if(p.user_id===session.user.id)ownMarker=marker});
+ locationMarkers.forEach(marker=>map.removeLayer(marker));locationMarkers=[];ownMarker=null;
+ data?.forEach(p=>{const marker=L.circleMarker([p.latitude,p.longitude],{radius:8,color:"#65e6a0",fillColor:"#65e6a0",fillOpacity:.8}).addTo(map);marker.bindPopup((p.profiles?.username||"メンバー")+"<br>更新："+new Date(p.updated_at).toLocaleTimeString("ja-JP"));locationMarkers.push(marker);if(p.user_id===session.user.id)ownMarker=marker});
 }
 function subscribeLocations(){
  if(channel)sb.removeChannel(channel);
  channel=sb.channel("geo-"+currentGroup.id).on("postgres_changes",{event:"*",schema:"public",table:"latest_locations",filter:"group_id=eq."+currentGroup.id},loadLocations).subscribe();
+ if(!window.geoCleanupTimer)window.geoCleanupTimer=setInterval(loadLocations,30000);
 }
 async function startSharing(){
  if(!currentGroup||!navigator.geolocation){say("shareStatus","この端末では位置情報を利用できません。");return}
